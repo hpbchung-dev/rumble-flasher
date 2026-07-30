@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rumble Firmware Flasher v1.1.1</title>
+<script type="module" src="./esp-web-tools/install-button.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+         max-width: 44rem; margin: 0 auto; padding: 2.5rem 1.25rem; line-height: 1.65; }
+  h1 { font-size: 1.6rem; margin-bottom: .25rem; }
+  .ver { opacity: .6; font-size: .95rem; margin-top: 0; }
+  .box { border: 1px solid rgba(128,128,128,.35); border-radius: 12px;
+         padding: 1.25rem; margin: 1.5rem 0; }
+  ol { padding-left: 1.2rem; }
+  code { background: rgba(128,128,128,.18); padding: .1em .35em; border-radius: 4px; }
+  .warn { font-size: .9rem; opacity: .8; }
+  esp-web-install-button[install-unsupported] { display: block; }
+</style>
+</head>
+<body>
+  <h1>Rumble Firmware Flasher</h1>
+  <p class="ver">Version 1.1.1 &middot; ESP32-S3 &middot; full 4 MB image</p>
+
+  <div class="box">
+    <esp-web-install-button manifest="./manifest.json">
+      <button slot="activate">Connect &amp; flash firmware</button>
+      <span slot="unsupported">This browser does not support Web Serial.
+        Please use <b>Chrome</b> or <b>Edge</b> on a desktop computer.</span>
+      <span slot="not-allowed">This page must be served over <b>HTTPS</b> (or localhost).</span>
+    </esp-web-install-button>
+  </div>
+
+  <ol>
+    <li>Connect the device to your computer with a <b>data-capable</b> USB cable.</li>
+    <li>Click the button above and pick the device's USB port.</li>
+    <li>Choose <b>Install Rumble 1.1.1</b>. Tick <b>Erase device</b> for a clean install
+        (this wipes saved Wi-Fi and settings), then wait for the flash to finish.</li>
+  </ol>
+
+  <p class="warn">If no port shows up or the connection fails: hold <b>BOOT</b>,
+    press <b>RESET</b>, release <b>BOOT</b> to enter download mode, then try again.
+    The firmware can also be flashed from a terminal:
+    <code>esptool --chip esp32s3 write_flash 0x0 rumble-v1.1.1-merged.bin</code>.</p>
+</body>
+</html>
