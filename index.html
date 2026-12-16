@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rumble Firmware Flasher v1.1.2</title>
+<title>Rumble Firmware Flasher</title>
 <script type="module" src="./esp-web-tools/install-button.js"></script>
 <style>
   :root { color-scheme: light dark; }
@@ -17,31 +17,149 @@
   code { background: rgba(128,128,128,.18); padding: .1em .35em; border-radius: 4px; }
   .warn { font-size: .9rem; opacity: .8; }
   esp-web-install-button[install-unsupported] { display: block; }
+
+  .pick { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-bottom: 1rem; }
+  .pick label { font-weight: 600; }
+  .pick select { font: inherit; padding: .35rem .6rem; border-radius: 8px;
+                 border: 1px solid rgba(128,128,128,.5); background: transparent; }
+  .badge { font-size: .8rem; font-weight: 600; padding: .1rem .55rem; border-radius: 999px; }
+  .badge.latest { background: rgba(0,170,100,.18); color: #0a8a55; }
+  .badge.old    { background: rgba(230,150,0,.2);  color: #b06e00; }
+  .notice { font-size: .9rem; margin: 0 0 1rem; }
+  .notice button { font: inherit; padding: 0; border: 0; background: none;
+                   color: inherit; text-decoration: underline; cursor: pointer; }
+  details { margin-top: 1rem; font-size: .9rem; }
+  details pre { white-space: pre-wrap; margin: .5rem 0 0; font: inherit; opacity: .85; }
 </style>
 </head>
 <body>
   <h1>Rumble Firmware Flasher</h1>
-  <p class="ver">Version 1.1.2 &middot; ESP32-S3 &middot; full 4 MB image</p>
+  <p class="ver" id="subtitle">ESP32-S3 &middot; full 4 MB image</p>
 
   <div class="box">
-    <esp-web-install-button manifest="./manifest.json">
+    <div class="pick">
+      <label for="version">Firmware version</label>
+      <select id="version" disabled><option>Loading…</option></select>
+      <span id="badge" class="badge" hidden></span>
+    </div>
+    <p class="notice" id="notice" hidden></p>
+
+    <esp-web-install-button id="install" manifest="./manifest.json">
       <button slot="activate">Connect &amp; flash firmware</button>
       <span slot="unsupported">This browser does not support Web Serial.
         Please use <b>Chrome</b> or <b>Edge</b> on a desktop computer.</span>
       <span slot="not-allowed">This page must be served over <b>HTTPS</b> (or localhost).</span>
     </esp-web-install-button>
+
+    <details id="notes" hidden>
+      <summary>Release notes</summary>
+      <pre id="notes-body"></pre>
+    </details>
   </div>
 
   <ol>
     <li>Connect the device to your computer with a <b>data-capable</b> USB cable.</li>
-    <li>Click the button above and pick the device's USB port.</li>
-    <li>Choose <b>Install Rumble 1.1.2</b>. Tick <b>Erase device</b> for a clean install
-        (this wipes saved Wi-Fi and settings), then wait for the flash to finish.</li>
+    <li>Pick a version above (the latest release is selected by default), click the
+        button and pick the device's USB port.</li>
+    <li>Choose <b>Install Rumble <span class="cur-ver">…</span></b>. Tick <b>Erase device</b>
+        for a clean install (this wipes saved Wi-Fi and settings), then wait for the
+        flash to finish.</li>
   </ol>
 
   <p class="warn">If no port shows up or the connection fails: hold <b>BOOT</b>,
     press <b>RESET</b>, release <b>BOOT</b> to enter download mode, then try again.
     The firmware can also be flashed from a terminal:
-    <code>esptool --chip esp32s3 write_flash 0x0 rumble-v1.1.2-merged.bin</code>.</p>
+    <code id="cli">esptool --chip esp32s3 write_flash 0x0 rumble-merged.bin</code>.</p>
+
+<script type="module">
+const REPO = "hpbchung-dev/rumble-flasher";
+const $ = (id) => document.getElementById(id);
+const sel = $("version");
+
+const semver = (v) => v.replace(/^v/, "").split(".").map(Number);
+const cmp = (a, b) => { const x = semver(a), y = semver(b);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (y[i] || 0) - (x[i] || 0);
+  return 0; };
+
+async function getJSON(url) {
+  const r = await fetch(url, { cache: "no-cache" });
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return r.json();
+}
+
+/* Versions hosted on this site, newest first. Fallback: the root manifest only. */
+async function loadVersions() {
+  try {
+    const { versions } = await getJSON("./firmware/versions.json");
+    return versions.slice().sort((a, b) => cmp(a.version, b.version));
+  } catch (e) {
+    console.warn(e);
+    const m = await getJSON("./manifest.json");
+    return [{ version: m.version, manifest: "manifest.json", bin: m.builds[0].parts[0].path }];
+  }
+}
+
+/* GitHub releases: which one is "Latest", plus notes. Optional (rate limit / offline). */
+async function loadReleases() {
+  const api = `https://api.github.com/repos/${REPO}/releases`;
+  const [latest, list] = await Promise.allSettled([getJSON(`${api}/latest`),
+                                                   getJSON(`${api}?per_page=50`)]);
+  const notes = {};
+  if (list.status === "fulfilled")
+    for (const r of list.value) if (!r.draft) notes[r.tag_name.replace(/^v/, "")] = r;
+  return { latest: latest.status === "fulfilled" ? latest.value.tag_name.replace(/^v/, "") : null,
+           notes };
+}
+
+function render(versions, latest, notes) {
+  const v = versions.find((x) => x.version === sel.value);
+  $("install").setAttribute("manifest", "./" + v.manifest);
+  document.querySelectorAll(".cur-ver").forEach((el) => (el.textContent = v.version));
+  $("cli").textContent = `esptool --chip esp32s3 write_flash 0x0 ${v.bin.split("/").pop()}`;
+  $("subtitle").textContent = `Version ${v.version} · ESP32-S3 · full 4 MB image`;
+  document.title = `Rumble Firmware Flasher v${v.version}`;
+
+  const isLatest = v.version === latest;
+  const badge = $("badge");
+  badge.hidden = false;
+  badge.className = "badge " + (isLatest ? "latest" : "old");
+  badge.textContent = isLatest ? "Latest release" : (cmp(v.version, latest) < 0 ? "Pre-release" : "Older version");
+
+  const notice = $("notice");
+  notice.hidden = isLatest;
+  notice.replaceChildren();
+  if (!isLatest) {
+    notice.append(`You are about to flash ${v.version}. The latest release is ${latest}. `);
+    const back = document.createElement("button");
+    back.textContent = `Use ${latest}`;
+    back.onclick = () => { sel.value = latest; render(versions, latest, notes); };
+    notice.append(back);
+  }
+
+  const rel = notes[v.version];
+  $("notes").hidden = !(rel && rel.body);
+  $("notes-body").textContent = rel?.body || "";   /* textContent: never parsed as HTML */
+
+  const url = new URL(location);
+  if (isLatest) url.searchParams.delete("version"); else url.searchParams.set("version", v.version);
+  history.replaceState(null, "", url);
+}
+
+const [versions, { latest: relLatest, notes }] = await Promise.all([loadVersions(), loadReleases()]);
+/* Prefer the release marked Latest on GitHub; otherwise the highest hosted version. */
+const latest = versions.some((x) => x.version === relLatest) ? relLatest : versions[0].version;
+
+sel.replaceChildren(...versions.map((x) => {
+  const o = document.createElement("option");
+  o.value = x.version;
+  o.textContent = x.version + (x.version === latest ? " (latest)" : "") + (x.date ? ` · ${x.date}` : "");
+  return o;
+}));
+const asked = new URLSearchParams(location.search).get("version")?.replace(/^v/, "");
+sel.value = versions.some((x) => x.version === asked) ? asked : latest;
+sel.disabled = versions.length < 2;
+sel.onchange = () => render(versions, latest, notes);
+render(versions, latest, notes);
+</script>
 </body>
 </html>

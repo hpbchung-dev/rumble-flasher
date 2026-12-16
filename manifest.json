@@ -5,7 +5,12 @@
   "builds": [
     {
       "chipFamily": "ESP32-S3",
-      "parts": [{ "path": "rumble-v1.1.2-merged.bin", "offset": 0 }]
+      "parts": [
+        {
+          "path": "firmware/v1.1.2/rumble-v1.1.2-merged.bin",
+          "offset": 0
+        }
+      ]
     }
   ]
 }

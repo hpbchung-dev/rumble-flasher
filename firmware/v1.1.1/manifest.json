@@ -1,0 +1,16 @@
+{
+  "name": "Rumble",
+  "version": "1.1.1",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "rumble-v1.1.1-merged.bin",
+          "offset": 0
+        }
+      ]
+    }
+  ]
+}
